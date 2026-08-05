@@ -31,12 +31,12 @@ use crate::{
 };
 #[derive(Clone, Default)]
 struct SelfDependentTypes {
-    inner: Vec<Ty>,
+    inner: Vec<()>,
 }
 impl SelfDependentTypes {
     fn push(&mut self, ty: Ty) -> bool {
         if self.find(&ty).is_none() {
-            self.inner.push(ty);
+            // self.inner.push(ty);
             true
         } else {
             false
@@ -52,93 +52,7 @@ impl SelfDependentTypes {
         self.iter().position(|t| quote!(#t).to_string() == tystr)
     }
     fn unselfed(&self, elem: &Ty) -> Ty {
-        match elem {
-            Ty::Never => Ty::Never,
-            Ty::Unit => Ty::Unit,
-            Ty::SelfReferential(ty) => {
-                let Some(n) = self.find(ty) else {
-                    panic!("Couldn't find type {ty}")
-                };
-                Ty::Path {
-                    segment: Self::unselfed_n(n),
-                    arguments: Arguments::None,
-                    next: None,
-                }
-            }
-            Ty::Arbitrary { prefix, next } => Ty::Arbitrary {
-                prefix: prefix.clone(),
-                next: Box::new(self.unselfed(next)),
-            },
-            Ty::Reference {
-                lifetime,
-                mutability,
-                elem,
-            } => Ty::Reference {
-                lifetime: lifetime.clone(),
-                mutability: *mutability,
-                elem: Box::new(self.unselfed(elem)),
-            },
-            Ty::Ptr {
-                const_token,
-                mutability,
-                elem,
-            } => Ty::Ptr {
-                const_token: *const_token,
-                mutability: *mutability,
-                elem: Box::new(self.unselfed(elem)),
-            },
-            Ty::Array { elem, len } => Ty::Array {
-                elem: Box::new(self.unselfed(elem)),
-                len: len.clone(),
-            },
-            Ty::BareFn {
-                lifetimes,
-                unsafety,
-                abi,
-                inputs,
-                output,
-            } => Ty::BareFn {
-                lifetimes: lifetimes.clone(),
-                unsafety: *unsafety,
-                abi: abi.clone(),
-                inputs: inputs.iter().map(|elem| self.unselfed(elem)).collect(),
-                output: Box::new(self.unselfed(output)),
-            },
-            Ty::Path {
-                segment,
-                arguments,
-                next,
-            } => Ty::Path {
-                segment: segment.clone(),
-                arguments: match arguments {
-                    Arguments::None => Arguments::None,
-                    Arguments::AngleBracketed { generics } => Arguments::AngleBracketed {
-                        generics: generics
-                            .iter()
-                            .map(|g| match g {
-                                GenericArgument::Type(ty) => {
-                                    GenericArgument::Type(self.unselfed(ty))
-                                }
-                                g => g.clone(),
-                            })
-                            .collect(),
-                    },
-                },
-                next: next.as_ref().map(|elem| Box::new(self.unselfed(elem))),
-            },
-            Ty::LeadingColon { next } => Ty::LeadingColon {
-                next: Box::new(self.unselfed(next)),
-            },
-            Ty::Qualified {
-                target,
-                as_trait,
-                next,
-            } => Ty::Qualified {
-                target: Box::new(self.unselfed(target)),
-                as_trait: Box::new(self.unselfed(as_trait)),
-                next: Box::new(self.unselfed(next)),
-            },
-        }
+        todo!()
     }
     fn unselfed_iter(&self) -> impl Iterator<Item = Ident> {
         (0..self.inner.len()).map(Self::unselfed_n)
@@ -150,7 +64,7 @@ impl SelfDependentTypes {
 impl Deref for SelfDependentTypes {
     type Target = [Ty];
     fn deref(&self) -> &Self::Target {
-        &self.inner
+        todo!()
     }
 }
 struct DynTraitDescription<'a> {
@@ -180,21 +94,7 @@ struct DynTraitFn<'a> {
 }
 impl quote::ToTokens for DynTraitFn<'_> {
     fn to_tokens(&self, tokens: &mut TokenStream) {
-        let DynTraitFn {
-            ident,
-            generics,
-            abi,
-            unsafety,
-            receiver,
-            inputs,
-            output,
-        } = self;
-        let inputs = inputs.iter().enumerate().map(|(i, ty)| {
-            let id = quote::format_ident!("_{i}");
-            quote!(#id: #ty,)
-        });
-        let output = output.as_ref().map(|ty| quote!(->#ty));
-        tokens.extend(quote!(#unsafety #abi fn #ident #generics (#receiver, #(#inputs)*) #output))
+        todo!()
     }
 }
 struct SubAttr {
@@ -202,11 +102,7 @@ struct SubAttr {
 }
 impl syn::parse::Parse for SubAttr {
     fn parse(input: syn::parse::ParseStream) -> syn::Result<Self> {
-        let content;
-        syn::parenthesized!(content in input);
-        Ok(SubAttr {
-            inner: content.parse()?,
-        })
+        todo!()
     }
 }
 impl<'a> From<(&'a mut syn::ItemTrait, bool)> for DynTraitDescription<'a> {
@@ -224,6 +120,7 @@ impl<'a> From<(&'a mut syn::ItemTrait, bool)> for DynTraitDescription<'a> {
             checked,
         ): (&'a mut syn::ItemTrait, bool),
     ) -> Self {
+        /*
         let mut this = DynTraitDescription {
             ident,
             vis,
@@ -420,88 +317,20 @@ impl<'a> From<(&'a mut syn::ItemTrait, bool)> for DynTraitDescription<'a> {
                 .flat_map(|f| f.self_dependent_types()),
         );
         this
+        */
+        todo!()
     }
 }
 impl DynTraitFn<'_> {
     fn self_dependent_types(&self) -> Vec<Ty> {
-        let mut self_dependents = self
-            .output
-            .as_ref()
-            .map_or(Vec::new(), |t| t.self_dependent_types());
-        for input in &self.inputs {
-            input.rec_self_dependent_types(&mut self_dependents);
-        }
-        self_dependents
+        todo!()
     }
 
     fn stability_cond(&self, self_dependents: &SelfDependentTypes) -> TokenStream {
-        let st = crate::tl_mod();
-        let Self { inputs, output, .. } = self;
-        let mut cond = match output {
-            Some(ty) => {
-                let mut uty = self_dependents.unselfed(ty);
-                if uty == *ty {
-                    uty.elide_lifetime();
-                    quote!(#uty)
-                } else {
-                    quote!(())
-                }
-            }
-            None => quote!(()),
-        };
-        for ty in inputs {
-            let mut uty = self_dependents.unselfed(ty);
-            if uty == *ty {
-                uty.elide_lifetime();
-                cond = quote!(#st::Union<#cond, #uty>);
-            }
-        }
-        cond
+        todo!()
     }
     fn field_signature(&self, self_dependents: &SelfDependentTypes) -> TokenStream {
-        let st = crate::tl_mod();
-        let Self {
-            ident: _,
-            generics,
-            abi,
-            unsafety,
-            receiver:
-                Receiver {
-                    reference: Some((_, lt)),
-                    mutability,
-                    self_token,
-                    ..
-                },
-            inputs,
-            output,
-        } = self
-        else {
-            unreachable!()
-        };
-        let receiver_lt = lt
-            .clone()
-            .unwrap_or_else(|| Lifetime::new("'stabby_receiver_lt", self_token.span()));
-        let receiver_lt_decl = if generics.params.iter().any(
-            |param| matches!(param, syn::GenericParam::Lifetime(lt) if lt.lifetime == receiver_lt),
-        ) {
-            None
-        } else {
-            Some(quote!(#receiver_lt,))
-        };
-        let receiver = if mutability.is_some() {
-            quote!(#st::AnonymRefMut<#receiver_lt>)
-        } else {
-            quote!(#st::AnonymRef<#receiver_lt>)
-        };
-        let inputs = inputs.iter().map(|ty| self_dependents.unselfed(ty));
-        let output = output.as_ref().map(|ty| {
-            let ty = self_dependents.unselfed(ty);
-            quote!(-> #ty)
-        });
-        let params = &generics.params;
-        let where_clause = &generics.where_clause;
-        let for_generics = quote!(for <#receiver_lt_decl #params>);
-        quote!(#for_generics #unsafety #abi fn(#receiver, ::core::marker::PhantomData<&#receiver_lt &'stabby_vt_lt ()>, #(#inputs),*) #output #where_clause)
+        todo!()
     }
 }
 impl DynTraitDescription<'_> {
@@ -509,46 +338,11 @@ impl DynTraitDescription<'_> {
         quote::format_ident!("StabbyVtable{}", self.ident)
     }
     fn vt_generics<const BOUNDED: bool>(&self) -> TokenStream {
-        let mut generics = quote!();
-        let mut sdt = Some(&self.self_dependent_types);
-        for generic in &self.generics.params {
-            generics = match generic {
-                syn::GenericParam::Lifetime(syn::LifetimeParam {
-                    lifetime,
-                    bounds,
-                    colon_token,
-                    attrs: _,
-                }) => {
-                    if BOUNDED {
-                        quote!(#generics #lifetime #colon_token #bounds, )
-                    } else {
-                        quote!(#generics #lifetime, )
-                    }
-                }
-                syn::GenericParam::Type(ty) => {
-                    if let Some(sdt) = sdt.take() {
-                        let unselfed_sdt = sdt.unselfed_iter();
-                        generics = quote!(#generics #(#unselfed_sdt,)* )
-                    }
-                    if BOUNDED {
-                        quote!(#generics #ty, )
-                    } else {
-                        let ty = &ty.ident;
-                        quote!(#generics #ty, )
-                    }
-                }
-                syn::GenericParam::Const(c) => {
-                    quote!(#generics #c, )
-                }
-            };
-        }
-        if let Some(sdt) = sdt.take() {
-            let sdts = sdt.unselfed_iter();
-            generics = quote!(#generics #(#sdts,)* )
-        }
-        generics
+        todo!()
     }
+    // some kind of slowdown??
     fn where_clauses(&self) -> TokenStream {
+        /*
         let mut acc = quote! {};
         let Some(where_clause) = &self.generics.where_clause else {
             return acc;
@@ -596,8 +390,12 @@ impl DynTraitDescription<'_> {
             }
         }
         acc
+        */
+        todo!()
     }
+    // i think this is the one
     fn vtable(&self) -> TokenStream {
+        // /*
         let st = crate::tl_mod();
         let vtid = self.vtid();
         let vis = self.vis;
@@ -847,6 +645,7 @@ impl DynTraitDescription<'_> {
             #[allow(unknown_lints)]
             #[allow(clippy::multiple_bound_locations)]
         );
+        // /*
         quote! {
             #allow_clippy
             #[doc = #vt_doc]
@@ -1068,40 +867,14 @@ impl DynTraitDescription<'_> {
                 )*
             }
         }
+        // */
+        // todo!()
     }
 }
 
 #[derive(Clone)]
 enum Ty {
-    Never,
-    Unit,
-    #[allow(dead_code)]
-    Arbitrary {
-        prefix: TokenStream,
-        next: Box<Self>,
-    },
     SelfReferential(Box<Self>),
-    Reference {
-        lifetime: Option<Lifetime>,
-        mutability: Option<Mut>,
-        elem: Box<Self>,
-    },
-    Ptr {
-        const_token: Option<Const>,
-        mutability: Option<Mut>,
-        elem: Box<Self>,
-    },
-    Array {
-        elem: Box<Self>,
-        len: Expr,
-    },
-    BareFn {
-        lifetimes: Option<BoundLifetimes>,
-        unsafety: Option<Unsafe>,
-        abi: Option<Abi>,
-        inputs: Vec<Self>,
-        output: Box<Self>,
-    },
     Path {
         segment: Ident,
         arguments: Arguments,
@@ -1110,421 +883,28 @@ enum Ty {
     LeadingColon {
         next: Box<Self>,
     },
-    Qualified {
-        target: Box<Self>,
-        as_trait: Box<Self>,
-        next: Box<Self>,
-    },
 }
 impl PartialEq for Ty {
     fn eq(&self, other: &Self) -> bool {
-        match (self, other) {
-            (
-                Self::Arbitrary {
-                    prefix: l_prefix,
-                    next: l_next,
-                },
-                Self::Arbitrary {
-                    prefix: r_prefix,
-                    next: r_next,
-                },
-            ) => l_prefix.to_string() == r_prefix.to_string() && l_next == r_next,
-            (Self::SelfReferential(l0), Self::SelfReferential(r0)) => l0 == r0,
-            (
-                Self::Reference {
-                    lifetime: l_lifetime,
-                    mutability: l_mutability,
-                    elem: l_elem,
-                },
-                Self::Reference {
-                    lifetime: r_lifetime,
-                    mutability: r_mutability,
-                    elem: r_elem,
-                },
-            ) => {
-                l_lifetime == r_lifetime
-                    && l_mutability.is_some() == r_mutability.is_some()
-                    && l_elem == r_elem
-            }
-            (
-                Self::Ptr {
-                    const_token: l_const_token,
-                    mutability: l_mutability,
-                    elem: l_elem,
-                },
-                Self::Ptr {
-                    const_token: r_const_token,
-                    mutability: r_mutability,
-                    elem: r_elem,
-                },
-            ) => {
-                l_const_token.is_some() == r_const_token.is_some()
-                    && l_mutability.is_some() == r_mutability.is_some()
-                    && l_elem == r_elem
-            }
-            (Self::Array { .. }, _) | (Self::BareFn { .. }, _) => false,
-            (
-                Self::Path {
-                    segment: l_segment,
-                    arguments: _,
-                    next: l_next,
-                },
-                Self::Path {
-                    segment: r_segment,
-                    arguments: _,
-                    next: r_next,
-                },
-            ) => l_segment == r_segment && l_next == r_next,
-            (Self::LeadingColon { next: l_next }, Self::LeadingColon { next: r_next }) => {
-                l_next == r_next
-            }
-            (
-                Self::Qualified {
-                    target: l_target,
-                    as_trait: l_as_trait,
-                    next: l_next,
-                },
-                Self::Qualified {
-                    target: r_target,
-                    as_trait: r_as_trait,
-                    next: r_next,
-                },
-            ) => l_target == r_target && l_as_trait == r_as_trait && l_next == r_next,
-            _ => core::mem::discriminant(self) == core::mem::discriminant(other),
-        }
-    }
-}
-impl core::fmt::Display for Ty {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", quote!(#self))
+        true
     }
 }
 #[derive(Clone)]
 enum Arguments {
     None,
-    AngleBracketed { generics: Vec<GenericArgument> },
-}
-#[derive(Clone)]
-enum GenericArgument {
-    Lifetime(syn::Lifetime),
-    Type(Ty),
-    Const(syn::Expr),
-    AssocConst(syn::AssocConst),
-    AssocType(syn::AssocType),
-    Constraint(syn::Constraint),
-}
-impl quote::ToTokens for GenericArgument {
-    fn to_tokens(&self, tokens: &mut TokenStream) {
-        match self {
-            GenericArgument::Lifetime(l) => l.to_tokens(tokens),
-            GenericArgument::Type(ty) => ty.to_tokens(tokens),
-            GenericArgument::Const(l) => l.to_tokens(tokens),
-            GenericArgument::AssocConst(l) => l.to_tokens(tokens),
-            GenericArgument::AssocType(l) => l.to_tokens(tokens),
-            GenericArgument::Constraint(l) => l.to_tokens(tokens),
-        }
-    }
-}
-impl quote::ToTokens for Arguments {
-    fn to_tokens(&self, tokens: &mut TokenStream) {
-        match self {
-            Arguments::None => {}
-            Arguments::AngleBracketed { generics } => tokens.extend(quote!(::<#(#generics,)*>)),
-        }
-    }
+    AngleBracketed { generics: Vec<()> },
 }
 impl quote::ToTokens for Ty {
     fn to_tokens(&self, tokens: &mut TokenStream) {
-        match self {
-            Self::Never => tokens.extend(quote!(!)),
-            Self::Unit => tokens.extend(quote!(())),
-            Self::Arbitrary { prefix, next } => tokens.extend(quote!(#prefix::#next)),
-            Self::SelfReferential(ty) => tokens.extend(quote!(Self::#ty)),
-            Self::Reference {
-                lifetime,
-                mutability,
-                elem,
-            } => tokens.extend(quote!(& #lifetime #mutability #elem)),
-            Self::Ptr {
-                const_token,
-                mutability,
-                elem,
-            } => tokens.extend(quote!(*#const_token #mutability #elem)),
-            Self::Array { elem, len } => tokens.extend(quote!([#elem;#len])),
-            Self::BareFn {
-                lifetimes,
-                unsafety,
-                abi,
-                inputs,
-                output,
-            } => tokens.extend(quote!(#lifetimes #unsafety #abi fn(#(#inputs,)*) -> #output
-            )),
-            Self::Path {
-                segment,
-                arguments,
-                next,
-            } => {
-                let mut t = quote!(#segment #arguments);
-                if let Some(next) = next {
-                    t.extend(quote!(::#next))
-                }
-                tokens.extend(t)
-            }
-            Self::LeadingColon { next } => tokens.extend(quote!(::#next)),
-            Self::Qualified {
-                target,
-                as_trait,
-                next,
-            } => tokens.extend(quote!(<#target as #as_trait>::#next)),
-        }
     }
 }
 impl Ty {
-    fn elide_lifetime(&mut self) {
-        match self {
-            Ty::Never | Ty::Unit => {}
-            Ty::Reference { lifetime, elem, .. } => {
-                if let Some(lt) = lifetime {
-                    *lt = syn::Lifetime::new("'static", Span::call_site())
-                }
-                elem.elide_lifetime();
-            }
-            Ty::Array { elem, .. }
-            | Ty::Ptr { elem, .. }
-            | Ty::LeadingColon { next: elem }
-            | Ty::Arbitrary { next: elem, .. }
-            | Ty::SelfReferential(elem) => elem.elide_lifetime(),
-            Ty::BareFn { .. } => {}
-            Ty::Path {
-                arguments, next, ..
-            } => {
-                if let Some(e) = next {
-                    e.elide_lifetime()
-                }
-                if let Arguments::AngleBracketed { generics } = arguments {
-                    for arg in generics {
-                        match arg {
-                            GenericArgument::Lifetime(lt) => {
-                                *lt = syn::Lifetime::new("'static", Span::call_site())
-                            }
-                            GenericArgument::Type(ty) => ty.elide_lifetime(),
-                            _ => {}
-                        }
-                    }
-                }
-            }
-            Ty::Qualified {
-                target,
-                as_trait,
-                next,
-            } => {
-                target.elide_lifetime();
-                as_trait.elide_lifetime();
-                next.elide_lifetime();
-            }
-        }
-    }
     fn from_iter<'a, T: Iterator<Item = &'a PathSegment> + ExactSizeIterator>(mut iter: T) -> Self {
-        let PathSegment { ident, arguments } = iter
-            .next()
-            .unwrap_or_else(|| panic!("Path iterator was empty"));
-        if *ident == "Self" {
-            if iter.len() == 0 {
-                panic!("`Self` cannot appear in method signatures for dyn-traits.
-This is because `Self` isn't known at compile-time for trait objects.
-See https://github.com/ZettaScaleLabs/stabby/issues/101#issuecomment-5023200437 for more explanations.")
-            }
-            return Self::SelfReferential(Box::new(Self::from_iter(iter)));
-        }
-        let arguments = match arguments {
-            PathArguments::None => Arguments::None,
-            PathArguments::AngleBracketed(AngleBracketedGenericArguments { args, .. }) => {
-                let mut generics = Vec::new();
-                for arg in args {
-                    generics.push(match arg {
-                        syn::GenericArgument::Lifetime(l) => GenericArgument::Lifetime(l.clone()),
-                        syn::GenericArgument::Type(ty) => GenericArgument::Type(Self::from(ty)),
-                        syn::GenericArgument::Const(c) => GenericArgument::Const(c.clone()),
-                        syn::GenericArgument::AssocConst(c) => {
-                            GenericArgument::AssocConst(c.clone())
-                        }
-                        syn::GenericArgument::AssocType(b) => GenericArgument::AssocType(b.clone()),
-                        syn::GenericArgument::Constraint(c) => {
-                            GenericArgument::Constraint(c.clone())
-                        }
-                        other => panic!("stabby doesn't support GenericArgument: {other:?}"),
-                    })
-                }
-                Arguments::AngleBracketed { generics }
-            }
-            PathArguments::Parenthesized(_) => todo!(),
-        };
-        Self::Path {
-            segment: ident.clone(),
-            arguments,
-            next: (iter.len() != 0).then(move || Box::new(Self::from_iter(iter))),
-        }
-    }
-    fn rec_self_dependent_types(&self, sdts: &mut Vec<Ty>) {
-        match self {
-            Ty::SelfReferential(ty) => sdts.push(ty.as_ref().clone()),
-            Ty::Never | Ty::Unit => {}
-            Ty::LeadingColon { next: elem }
-            | Ty::Arbitrary { next: elem, .. }
-            | Ty::Reference { elem, .. }
-            | Ty::Ptr { elem, .. }
-            | Ty::Array { elem, .. } => elem.rec_self_dependent_types(sdts),
-            Ty::BareFn { inputs, output, .. } => {
-                output.rec_self_dependent_types(sdts);
-                for i in inputs {
-                    i.rec_self_dependent_types(sdts);
-                }
-            }
-            Ty::Path {
-                arguments, next, ..
-            } => {
-                match arguments {
-                    Arguments::None => {}
-                    Arguments::AngleBracketed { generics } => {
-                        for g in generics {
-                            if let GenericArgument::Type(ty) = g {
-                                ty.rec_self_dependent_types(sdts);
-                            }
-                        }
-                    }
-                }
-                if let Some(next) = next {
-                    next.rec_self_dependent_types(sdts)
-                }
-            }
-            Ty::Qualified {
-                target,
-                as_trait,
-                next,
-            } => {
-                target.rec_self_dependent_types(sdts);
-                as_trait.rec_self_dependent_types(sdts);
-                next.rec_self_dependent_types(sdts);
-            }
-        }
+        todo!()
     }
 }
 impl<'a> From<&'a Type> for Ty {
     fn from(value: &'a Type) -> Self {
-        match value {
-            Type::Path(TypePath {
-                qself: None,
-                path:
-                    Path {
-                        leading_colon,
-                        segments,
-                    },
-            }) => {
-                let this = Self::from_iter(segments.iter());
-                if leading_colon.is_some() {
-                    Self::LeadingColon {
-                        next: Box::new(this),
-                    }
-                } else {
-                    this
-                }
-            }
-            Type::Path(TypePath {
-                qself: Some(syn::QSelf { ty, position, .. }),
-                path,
-            }) => {
-                let mut iter = path.segments.iter();
-                Self::Qualified {
-                    target: Box::new(ty.as_ref().into()),
-                    as_trait: Box::new(Self::from_iter(iter.by_ref().take(*position))),
-                    next: Box::new(Self::from_iter(iter)),
-                }
-            }
-            Type::BareFn(TypeBareFn {
-                lifetimes,
-                unsafety,
-                abi,
-                inputs,
-                variadic: None,
-                output,
-                ..
-            }) => Self::BareFn {
-                lifetimes: lifetimes.clone(),
-                unsafety: *unsafety,
-                abi: abi.clone(),
-                inputs: inputs.iter().map(|i| (&i.ty).into()).collect(),
-                output: Box::new(match output {
-                    syn::ReturnType::Default => Self::Unit,
-                    syn::ReturnType::Type(_, ty) => ty.as_ref().into(),
-                }),
-            },
-            Type::Group(TypeGroup { elem, .. }) => elem.as_ref().into(),
-            Type::Paren(TypeParen { .. }) => todo!("Type::Paren not supported yet"),
-            Type::Array(TypeArray { elem, len, .. }) => Self::Array {
-                elem: Box::new(elem.as_ref().into()),
-                len: len.clone(),
-            },
-            Type::Ptr(TypePtr {
-                const_token,
-                mutability,
-                elem,
-                ..
-            }) => Self::Ptr {
-                const_token: *const_token,
-                mutability: *mutability,
-                elem: Box::new(elem.as_ref().into()),
-            },
-            Type::Reference(TypeReference {
-                lifetime,
-                mutability,
-                elem,
-                ..
-            }) => Self::Reference {
-                mutability: *mutability,
-                lifetime: lifetime.clone(),
-                elem: Box::new(elem.as_ref().into()),
-            },
-            Type::Tuple(TypeTuple { elems, .. }) if elems.is_empty() => Self::Unit,
-            Type::Never(_) => Self::Never,
-            Type::BareFn(TypeBareFn {
-                variadic: Some(_), ..
-            }) => panic!("stabby doesn't support variadic functions"),
-            Type::Verbatim(t) => panic!("stabby couldn't parse {t}"),
-            Type::Macro(_) => panic!(
-                "stabby couldn't see through a macro in type position. Try using a type alias :)"
-            ),
-            Type::Infer(_) => panic!("type inference is not available in trait definitions"),
-            Type::ImplTrait(_) => panic!("generic methods are not trait object safe"),
-            Type::Slice(_) => panic!("slices are not ABI stable"),
-            Type::TraitObject(_) => panic!("trait objects are not ABI stable"),
-            Type::Tuple(_) => panic!("tuples are not ABI stable"),
-            _ => {
-                panic!("unknown element type in {}", quote!(#value))
-            }
-        }
-    }
-}
-impl Ty {
-    fn self_dependent_types(&self) -> Vec<Ty> {
-        let mut sdts = Vec::new();
-        self.rec_self_dependent_types(&mut sdts);
-        sdts
-    }
-}
-pub fn stabby(
-    mut item_trait: syn::ItemTrait,
-    stabby_attrs: &proc_macro::TokenStream,
-) -> TokenStream {
-    let checked = match stabby_attrs.to_string().as_str() {
-        "checked" => true,
-        "" => false,
-        _ => panic!("Unknown stabby attributes {stabby_attrs}"),
-    };
-    let description: DynTraitDescription = (&mut item_trait, checked).into();
-    let vtable = description.vtable();
-    quote! {
-        #[deny(improper_ctypes_definitions)]
-        #item_trait
-        #vtable
+        todo!()
     }
 }
