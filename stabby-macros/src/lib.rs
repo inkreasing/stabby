@@ -15,8 +15,6 @@
 #![allow(dead_code)]
 #![allow(unused)]
 
-use std::collections::HashSet;
-
 use proc_macro::TokenStream;
 use proc_macro2::{Ident, Span};
 use quote::{quote, ToTokens};
@@ -34,7 +32,6 @@ pub fn stabby(stabby_attrs: TokenStream, tokens: TokenStream) -> TokenStream {
     todo!()
 }
 
-mod functions;
 // looks a bit like this is the slowdown
 mod traits;
 pub(crate) mod utils;
@@ -115,6 +112,7 @@ impl ToTokens for Report {
     }
 }
 
+// this trait which is not even used is also a slowdown
 trait Unself {
     fn unself(&self, this: &syn::Ident) -> Self;
 }
@@ -347,21 +345,6 @@ impl Unself for syn::Type {
                 })
             }
             o => o.clone(),
-        }
-    }
-}
-
-pub(crate) enum SupportedTypeParamBound {
-    Trait(syn::TraitBound),
-    Lifetime(syn::Lifetime),
-}
-
-impl From<syn::TypeParamBound> for SupportedTypeParamBound {
-    fn from(value: syn::TypeParamBound) -> Self {
-        match value {
-            TypeParamBound::Trait(trait_bound) => Self::Trait(trait_bound),
-            TypeParamBound::Lifetime(lifetime) => Self::Lifetime(lifetime),
-            other => panic!("stabby doesn't support the following TypeParamBound {other:?}"),
         }
     }
 }

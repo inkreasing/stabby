@@ -12,7 +12,6 @@
 //   Pierre Avital, <pierre.avital@me.com>
 //
 
-use quote::quote;
 use syn::{ConstParam, GenericParam, Lifetime, TypeParam};
 
 pub trait IGenerics<'a> {
@@ -28,22 +27,12 @@ impl<'a, T: IntoIterator<Item = &'a GenericParam>> IGenerics<'a> for T {
         core::iter::FilterMap<T::IntoIter, fn(&'a GenericParam) -> Option<&'a syn::LifetimeParam>>;
     fn lifetimes(self) -> Self::Lifetimes {
         self.into_iter().filter_map(|g| {
-            // if let GenericParam::Lifetime(l) = g {
-            //     Some(l)
-            // } else {
-            //     None
-            // }
             None
         })
     }
     type Types = core::iter::FilterMap<T::IntoIter, fn(&'a GenericParam) -> Option<&'a TypeParam>>;
     fn types(self) -> Self::Types {
         self.into_iter().filter_map(|g| {
-            // if let GenericParam::Type(l) = g {
-            //     Some(l)
-            // } else {
-            //     None
-            // }
             None
         })
     }
@@ -51,47 +40,7 @@ impl<'a, T: IntoIterator<Item = &'a GenericParam>> IGenerics<'a> for T {
         core::iter::FilterMap<T::IntoIter, fn(&'a GenericParam) -> Option<&'a ConstParam>>;
     fn consts(self) -> Self::Consts {
         self.into_iter().filter_map(|g| {
-            // if let GenericParam::Const(l) = g {
-            //     Some(l)
-            // } else {
-            //     None
-            // }
             None
         })
-    }
-}
-pub trait Unbound {
-    type Unbound;
-    fn unbound(self) -> Self::Unbound;
-}
-impl<'a> Unbound for &'a syn::LifetimeParam {
-    type Unbound = &'a Lifetime;
-    fn unbound(self) -> Self::Unbound {
-        &self.lifetime
-    }
-}
-
-impl<'a> Unbound for &'a TypeParam {
-    type Unbound = &'a syn::Ident;
-    fn unbound(self) -> Self::Unbound {
-        &self.ident
-    }
-}
-
-impl<'a> Unbound for &'a ConstParam {
-    type Unbound = &'a syn::Ident;
-    fn unbound(self) -> Self::Unbound {
-        &self.ident
-    }
-}
-impl<'a, T: Iterator<Item = &'a GenericParam>, I: Unbound> Unbound
-    for core::iter::FilterMap<T, fn(&'a GenericParam) -> Option<I>>
-{
-    type Unbound = core::iter::Map<
-        core::iter::FilterMap<T, fn(&'a GenericParam) -> Option<I>>,
-        fn(I) -> I::Unbound,
-    >;
-    fn unbound(self) -> Self::Unbound {
-        self.map(I::unbound)
     }
 }
